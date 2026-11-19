@@ -25,6 +25,17 @@ Thumbs.db
 
 # Build outputs
 dist/
+
+# Python / coverage artifacts
+.mypy_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# Playwright
+playwright-report/
+test-results/
 build/
 .vite/
 

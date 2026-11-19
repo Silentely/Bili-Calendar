@@ -74,34 +74,34 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        if: steps.guard.outputs.need_improvement == 'yes'
+
       - name: 安装 Node.js 环境
         if: steps.guard.outputs.need_improvement == 'yes'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: 'pnpm'
 
       - name: 安装依赖
         if: steps.guard.outputs.need_improvement == 'yes'
-        run: |
-          if ! npm ci; then
-            echo 'CI 安装失败，改用 npm install'
-            npm install
-          fi
+        run: pnpm install --frozen-lockfile
 
       - name: 自动格式化与修复
         if: steps.guard.outputs.need_improvement == 'yes'
         run: |
-          npm run format:write
-          npx eslint . --fix || true
+          pnpm run format:write
+          pnpm exec eslint . --fix || true
 
       - name: 再次执行 ESLint
         if: steps.guard.outputs.need_improvement == 'yes'
-        run: npm run lint
+        run: pnpm run lint
 
       - name: 再次运行单元测试
         if: steps.guard.outputs.need_improvement == 'yes'
-        run: npm test
+        run: pnpm test
 
       - name: 生成改进补丁
         if: steps.guard.outputs.need_improvement == 'yes'

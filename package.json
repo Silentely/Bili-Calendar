@@ -4,9 +4,11 @@
   "description": "将B站追番列表转换为日历订阅，支持 iCal/ICS 格式",
   "main": "server.js",
   "type": "module",
+  "packageManager": "pnpm@10.34.9",
   "scripts": {
+    "clean": "rm -rf node_modules .mypy_cache htmlcov .coverage coverage.xml dist playwright-report",
     "start": "node server.js",
-    "dev": "concurrently -k \"npm:server:dev\" \"vite\"",
+    "dev": "concurrently -k \"pnpm run server:dev\" \"vite\"",
     "server:dev": "cross-env NODE_ENV=development node --watch server.js",
     "start:prod": "cross-env NODE_ENV=production node server.js",
     "build": "vite build && node scripts/update-readme-year.js && node scripts/build-netlify.mjs",
@@ -49,23 +51,27 @@
     "globals": "^15.11.0",
     "lefthook": "^2.1.9",
     "prettier": "^3.7.4",
+    "rolldown": "^1.2.19",
     "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=22.0.0"
   },
-  "resolutions": {
-    "braces": "3.0.3",
-    "**/braces": "3.0.3"
-  },
-  "overrides": {
-    "postcss": ">=8.5.10",
-    "body-parser": ">=2.4.0",
-    "brace-expansion@5": "5.0.12",
-    "brace-expansion@1": "1.1.21",
-    "immutable": ">=5.1.8",
-    "js-yaml": ">=4.3.1",
-    "nanoid": ">=3.3.18",
-    "shell-quote": ">=1.11.0"
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@parcel/watcher",
+      "lefthook"
+    ],
+    "overrides": {
+      "postcss": ">=8.5.10",
+      "body-parser": ">=2.4.0",
+      "brace-expansion@5": "5.0.12",
+      "brace-expansion@1": "1.1.21",
+      "immutable": ">=5.1.8",
+      "js-yaml": ">=4.3.1",
+      "nanoid": ">=3.3.18",
+      "shell-quote": ">=1.11.0",
+      "braces": "3.0.3"
+    }
   }
 }

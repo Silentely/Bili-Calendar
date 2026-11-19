@@ -1,5 +1,5 @@
 # 使用官方Node.js轻量级镜像作为基础镜像
-FROM node:18-alpine
+FROM node:22-alpine
 
 # 设置工作目录
 WORKDIR /app
@@ -13,20 +13,20 @@ RUN apk add --no-cache tzdata tini && \
 # 为 HEALTHCHECK 安装 wget（alpine 默认提供 busybox wget，但明确安装可避免裁剪导致的缺失）
 RUN apk add --no-cache wget
 
-# 复制package.json和package-lock.json（如果存在）
-COPY package*.json ./
+# 复制清单与 pnpm 锁文件
+COPY package.json pnpm-lock.yaml ./
 
 # 先安装所有依赖（包括devDependencies，用于构建）
-RUN npm ci
+RUN corepack enable && pnpm install --frozen-lockfile
 
 # 复制应用程序代码
 COPY . .
 
 # 执行前端构建（生成 dist/ 目录）
-RUN npm run build
+RUN pnpm run build
 
 # 清理devDependencies，只保留生产依赖
-RUN npm prune --omit=dev
+RUN pnpm prune --prod --config.confirmModulesPurge=false
 
 # 暴露端口
 EXPOSE 3000

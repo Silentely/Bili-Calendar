@@ -13,3 +13,6 @@ logs/
 # 临时文件
 *.tmp
 .DS_Store
+
+# 锁文件由 pnpm 生成
+pnpm-lock.yaml

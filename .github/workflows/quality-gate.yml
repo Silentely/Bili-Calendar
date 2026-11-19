@@ -17,45 +17,44 @@ jobs:
       - name: 拉取仓库代码
         uses: actions/checkout@v4
 
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+
       - name: 安装 Node.js 环境
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: 'pnpm'
 
       - name: 安装依赖
-        run: |
-          if ! npm ci; then
-            echo '检测到锁文件与环境不一致，改用 npm install 同步依赖～'
-            npm install
-          fi
+        run: pnpm install --frozen-lockfile
 
       - name: 代码规范检查
         id: lint
-        run: npm run lint
+        run: pnpm run lint
         continue-on-error: true
 
       - name: 单元测试
         id: test
-        run: npm test
+        run: pnpm test
         continue-on-error: true
 
       - name: 构建 Netlify 产物
         id: build
-        run: npm run build
+        run: pnpm run build
         continue-on-error: true
 
       - name: 安全审计
         id: audit
         continue-on-error: true
         run: |
-          npm audit --json > audit.json || echo '{"metadata":{"vulnerabilities":{}}}' > audit.json
+          pnpm audit --json > audit.json || [ -s audit.json ] || echo '{"metadata":{"vulnerabilities":{}}}' > audit.json
 
       - name: 依赖更新检测
         id: outdated
         continue-on-error: true
         run: |
-          npm outdated --json > outdated.json || echo '{}' > outdated.json
+          pnpm outdated --format json > outdated.json || [ -s outdated.json ] || echo '{}' > outdated.json
 
       - name: 汇总质量评分
         if: always()
@@ -119,7 +118,7 @@ jobs:
             score -= 5;
           }
           const outdatedCount = Object.keys(outdated).length;
-          const deprecatedCount = Object.values(outdated).filter((item) => item?.deprecated).length;
+          const deprecatedCount = Object.values(outdated).filter((item) => item?.deprecated ?? item?.isDeprecated).length;
           if (outdatedCount > 0) {
             const penalty = Math.min(outdatedCount * 2 + deprecatedCount * 3, 20);
             breakdown.push({ metric: 'dependency_freshness', penalty, outdatedCount, deprecatedCount });
