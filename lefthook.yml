@@ -6,7 +6,9 @@ pre-commit:
       run: pnpm exec eslint -- {staged_files}
 
     - name: prettier check
-      glob: '**/*.{js,json,md,yml,yaml,html,css,scss}'
+      glob:
+        - '*.md'
+        - '**/*.{js,json,md,yml,yaml,html,css,scss}'
       run: pnpm exec prettier --check -- {staged_files}
 
 commit-msg:
