@@ -68,3 +68,6 @@ coding-trajectories.jsonl
 .env.evolver.local
 # Runtime data
 data/
+
+# BCE Tool local retrieval index
+.bce-tool/
