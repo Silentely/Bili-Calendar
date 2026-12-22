@@ -5,51 +5,107 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+  workflow_call:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_NAME: ghcr.io/silentely/bili-calendar
 
 jobs:
-  build-and-push:
-    runs-on: ubuntu-latest
+  build-platform:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata
+      - uses: docker/metadata-action@v5
         id: meta
-        uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.IMAGE_NAME }}
           tags: |
             type=semver,pattern=v{{version}}
             type=raw,value=latest
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v6
+        id: build
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=calendar-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=calendar-${{ matrix.arch }}
+      - name: Check image health
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image="$IMAGE_NAME@$DIGEST"
+          container=$(docker run -d -p 127.0.0.1::3000 "$image")
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          url="http://$(docker port "$container" 3000/tcp)/status"
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 --max-time 3 "$url" >/dev/null
+          mkdir -p digests
+          printf '%s\n' "$DIGEST" > digests/${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/${{ matrix.arch }}
+          retention-days: 3
+          if-no-files-found: error
+
+  build-and-push:
+    needs: build-platform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: bili-calendar-docker-release
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern=v{{version}}
+            type=raw,value=latest
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - name: Publish verified manifests
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          amd=$(cat digests/amd64)
+          arm=$(cat digests/arm64)
+          [[ "$amd" =~ ^sha256:[0-9a-f]{64}$ && "$arm" =~ ^sha256:[0-9a-f]{64}$ ]]
+          args=()
+          while IFS= read -r tag; do
+            [[ -n "$tag" ]] && args+=(--tag "$tag")
+          done <<< "$TAGS"
+          test "${#args[@]}" -gt 0
+          docker buildx imagetools create "${args[@]}" "$IMAGE_NAME@$amd" "$IMAGE_NAME@$arm"
